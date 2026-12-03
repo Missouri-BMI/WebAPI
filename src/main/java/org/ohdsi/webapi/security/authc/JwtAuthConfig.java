@@ -275,6 +275,10 @@ public class JwtAuthConfig {
         .authorizeHttpRequests(auth -> {
             // Bootstrap endpoints the login page needs before authentication.
             auth.requestMatchers("/info", "/auth/providers", "/i18n/**").permitAll();
+            // MU: redeeming a one-time code is how a redirect login (SAML/Google/OIDC) obtains its
+            // JWT, so the caller cannot have one yet. Without this, logins fail with 401 whenever
+            // anonymous access is disabled. The single-use code is the credential.
+            auth.requestMatchers("/user/login/otc").permitAll();
             if (allowAnonymousAccess) {
               // Token-less requests proceed as the anonymous principal; what a principal may do
               // is governed by per-endpoint @PreAuthorize and the permission grants it holds.
