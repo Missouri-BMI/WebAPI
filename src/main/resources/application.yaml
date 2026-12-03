@@ -245,6 +245,9 @@ security:
         passwords:
           arachnenetwork: ""
         storePassword: ""
+      # MU: attributes tried in order for the login name / display name; falls back to NameID
+      loginAttributes: eduPersonPrincipalName,urn:oid:1.3.6.1.4.1.5923.1.1.1.6
+      nameAttributes: displayName,urn:oid:2.16.840.1.113730.3.1.241
       maximumAuthenticationLifetime: 60
       metadataLocation: ""
       sloUrl: ""
