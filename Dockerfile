@@ -2,7 +2,9 @@ FROM maven:3.9-eclipse-temurin-21 AS builder
 
 WORKDIR /code
 
-ARG MAVEN_PARAMS="" # can use maven options, e.g. -DskipTests=true -DskipUnitTests=true
+# Build with the Snowflake JDBC driver and skip tests in the image build
+ARG MAVEN_PROFILE=webapi-snowflake
+ARG MAVEN_PARAMS="-DskipTests=true -DskipUnitTests=true"
 
 ARG OPENTELEMETRY_JAVA_AGENT_VERSION=1.17.0
 RUN curl -LSsO https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OPENTELEMETRY_JAVA_AGENT_VERSION}/opentelemetry-javaagent.jar
@@ -14,6 +16,7 @@ ARG GIT_COMMIT_ID_ABBREV=unknown
 COPY pom.xml /code/
 COPY src /code/src
 RUN mvn package ${MAVEN_PARAMS} \
+    -P${MAVEN_PROFILE} \
     -Dpackaging.type=jar \
     -Dgit.branch=${GIT_BRANCH} \
     -Dgit.commit.id.abbrev=${GIT_COMMIT_ID_ABBREV}
@@ -28,7 +31,8 @@ ENV JAVA_OPTS=""
 # Default Java options. The first entry is a fix for when java reads secure random numbers:
 # in a containerized system using /dev/random may reduce entropy too much, causing slowdowns.
 # https://ruleoftech.com/2016/avoiding-jvm-delays-caused-by-random-number-generation
-ENV DEFAULT_JAVA_OPTS="-Djava.security.egd=file:///dev/./urandom"
+# Snowflake key-pair auth needs BouncyCastle; the driver's Arrow reader needs java.nio opened on Java 17+
+ENV DEFAULT_JAVA_OPTS="-Djava.security.egd=file:///dev/./urandom -Dnet.snowflake.jdbc.enableBouncyCastle=true --add-opens=java.base/java.nio=ALL-UNNAMED"
 
 # set working directory to a fixed WebAPI directory
 WORKDIR /var/lib/ohdsi/webapi
@@ -37,6 +41,13 @@ RUN apt-get update && apt-get install -y unzip && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /code/opentelemetry-javaagent.jar .
 COPY --from=builder /code/target/WebAPI.jar .
+
+# Per-environment settings live in .settings/<env>/ (not in git).
+#  - application.yaml: Spring Boot loads ./application.yaml from the working directory on top of the built-in defaults
+#  - rsa_key.p8: private key for Snowflake key-pair authentication
+ARG ENV=dev
+COPY --chown=101:0 --chmod=400 .settings/${ENV}/application.yaml ./application.yaml
+COPY --chown=101:0 --chmod=400 .settings/${ENV}/rsa_key.p8 ./rsa_key.p8
 
 # Plugin setup: download trexsql plugin JAR
 ARG TREXSQL_VERSION=0.2.0
@@ -56,11 +67,14 @@ RUN mkdir -p /opt/webapi/plugins/linux-x86-64 && \
     unzip -j /tmp/libtrexsql.zip 'libtrexsql.so' -d /opt/webapi/plugins/linux-x86-64/ && \
     rm /tmp/libtrexsql.zip
 
-# Create logs directory for logback before switching to non-root user
-RUN mkdir -p logs && chown 101:101 logs
+# The container may run with a read-only root filesystem, so logback cannot write to ./logs.
+# Send the file appenders to the writable /tmp volume instead (logback creates the directory).
+ENV WEBAPI_LOG_DIR=/tmp/logs
 
 EXPOSE 8080
 
 USER 101
 
 CMD ["sh", "-c", "exec java ${DEFAULT_JAVA_OPTS} ${JAVA_OPTS} -Dloader.path=/opt/webapi/plugins --add-opens java.naming/com.sun.jndi.ldap=ALL-UNNAMED -jar WebAPI.jar"]
+
+VOLUME [ "/tmp" ]

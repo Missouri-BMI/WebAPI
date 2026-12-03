@@ -29,3 +29,6 @@ logs
 **/resources/config/application*-dev-*.yml
 /.vscode
 /.run
+
+### Local SAML key generation script ###
+src/main/resources/saml/keygen.sh

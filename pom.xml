@@ -302,6 +302,11 @@
       <id>jitpack.io</id>
       <url>https://jitpack.io</url>
     </repository>
+    <repository>
+      <id>shibboleth</id>
+      <name>Shibboleth releases (OpenSAML)</name>
+      <url>https://build.shibboleth.net/maven/releases/</url>
+    </repository>
   </repositories>
 
   <pluginRepositories>
@@ -426,6 +431,12 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-oauth2-client</artifactId>
+		</dependency>
+
+		<!-- SAML 2.0 service provider (SamlAuthConfig). OpenSAML comes from the Shibboleth repository. -->
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-saml2-service-provider</artifactId>
 		</dependency>
 
 		<!-- Spring Security JWT Support-->
